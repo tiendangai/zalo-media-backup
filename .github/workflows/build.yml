@@ -1,0 +1,40 @@
+name: build
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  RCLONE_VERSION: v1.66.0
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows, rclone: windows-amd64, exe: rclone.exe, out: target/release/bundle/nsis/*.exe }
+          - { os: macos-latest, name: macos, rclone: osx-arm64, exe: rclone, out: target/release/bundle/dmg/*.dmg }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Tải rclone và đối chiếu mã băm
+        run: |
+          mkdir .rclone && cd .rclone
+          n=rclone-$RCLONE_VERSION-${{ matrix.rclone }}
+          curl -fsSLO "https://downloads.rclone.org/$RCLONE_VERSION/$n.zip"
+          curl -fsSL "https://downloads.rclone.org/$RCLONE_VERSION/SHA256SUMS" | tr -d '\r' | grep -F "$n.zip" > sum
+          if command -v sha256sum >/dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi
+          unzip -q "$n.zip"
+          p="$PWD/$n/${{ matrix.exe }}"
+          if command -v cygpath >/dev/null; then p=$(cygpath -m "$p"); fi
+          echo "RCLONE=$p" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # Bản này không kèm mã Google; người dùng tự chọn file mã của mình trong app.
+      - uses: actions/upload-artifact@v4
+        with: { name: "Zalo-Media-Backup-${{ matrix.name }}", path: "${{ matrix.out }}", if-no-files-found: error }

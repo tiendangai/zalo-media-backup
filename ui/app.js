@@ -79,6 +79,9 @@ function render() {
   $("sub").textContent = !st.connected ? "Chưa kết nối Google Drive"
     : st.free != null ? `Lưu tại ${st.folder}, còn trống ${gb(st.free)}` : "Đã kết nối Google Drive";
   $("setup").hidden = st.connected || busy;
+  $("findzalo").hidden = busy || (st.zalo_found && !st.windows);
+  document.querySelector("[data-tab=cleanup]").hidden = !st.can_clean;
+  $("login").textContent = st.has_client ? "Đăng nhập Google" : "Chọn file mã Google…";
   $("signin").hidden = needCode; $("unlock").hidden = !needCode;
   $("place").hidden = !st.connected || busy;
   $("showcode").hidden = !st.connected || busy;
@@ -165,7 +168,7 @@ function showCode(code) {
 }
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("codetext").textContent); $("copy").textContent = "Đã sao chép"; }
-  catch { getSelection().selectAllChildren($("codetext")); $("copy").textContent = "Nhấn Cmd+C"; }
+  catch { getSelection().selectAllChildren($("codetext")); $("copy").textContent = st.windows ? "Nhấn Ctrl+C" : "Nhấn Cmd+C"; }
 };
 $("showcode").onclick = async () => { try { showCode(await invoke("recovery_code")); } catch (e) { notice(String(e), true); } };
 
@@ -206,7 +209,15 @@ const login = async () => {
   await run("Hãy đăng nhập Google trong trình duyệt", "login", {}, (c) => { code = c; needCode = !c; return c ? "Đã kết nối Google Drive" : ""; });
   if (code) showCode(code);
 };
-$("login").onclick = login; $("other").onclick = login;
+$("login").onclick = async () => {
+  if (st.has_client) return login();
+  try { if (await invoke("choose_client")) { await load(); notice("Đã nhận mã Google. Bấm Đăng nhập Google để tiếp tục."); } }
+  catch (e) { notice(String(e), true); }
+};
+$("findzalo").onclick = async () => {
+  try { if (await invoke("choose_zalo")) { await load(); notice("Đã nhận thư mục dữ liệu Zalo"); } }
+  catch (e) { notice(String(e), true); }
+}; $("other").onclick = login;
 $("unlock").onsubmit = (e) => {
   e.preventDefault();
   run("Đang mở bản sao lưu", "unlock", { code: $("code").value }, () => { needCode = false; $("unlock").reset(); return "Đã kết nối Google Drive"; });

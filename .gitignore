@@ -4,3 +4,4 @@ src-tauri/gen/
 src-tauri/binaries/
 src-tauri/google-client.json
 dist/
+.rclone

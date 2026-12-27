@@ -1,3 +1,4 @@
+use crate::sys::command;
 use crate::{Ctx, Manifest};
 use anyhow::{bail, ensure, Context, Result};
 use std::io::{Read, Write};
@@ -88,7 +89,7 @@ impl Remote {
     }
 
     fn cmd(&self) -> Command {
-        let mut c = Command::new(&self.bin);
+        let mut c = command(&self.bin);
         c.arg("--config").arg(self.conf()).args(["--retries", "3", "--contimeout", "30s"]);
         c
     }
@@ -125,6 +126,11 @@ impl Remote {
         p.finish()
     }
 
+    /// rclone trên Windows ghi file cấu hình với xuống dòng CRLF.
+    fn read_conf(&self) -> std::io::Result<String> {
+        Ok(std::fs::read_to_string(self.conf())?.replace("\r\n", "\n"))
+    }
+
     fn write_conf(&self, text: &str) -> Result<()> {
         std::fs::create_dir_all(&self.dir)?;
         std::fs::write(self.conf(), text)?;
@@ -139,7 +145,7 @@ impl Remote {
     /// Mở trình duyệt để người dùng tự đăng nhập Google.
     /// Trả về mã khôi phục nếu mở được kho; `None` nghĩa là kho có sẵn từ máy khác, cần nhập mã.
     pub fn login_google(&self, client_id: &str, client_secret: &str, ctx: &Ctx) -> Result<Option<String>> {
-        let old = std::fs::read_to_string(self.conf()).unwrap_or_default();
+        let old = self.read_conf().unwrap_or_default();
         let vault = old.find("[vault]").map(|i| old[i..].to_owned()).unwrap_or_default();
         let _ = std::fs::remove_file(self.dir.join("connected"));
         // Giữ khóa cũ: nếu lần trước đứt mạng giữa chừng thì mã đã tạo không bị mất.
@@ -153,7 +159,7 @@ impl Remote {
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
         p.finish()?;
-        if !std::fs::read_to_string(self.conf())?.contains("token") {
+        if !self.read_conf()?.contains("token") {
             bail!("Chưa đăng nhập Google xong");
         }
         self.pin_folder()?;
@@ -165,11 +171,11 @@ impl Remote {
     /// Hỏi Google Drive API; token đi qua stdin để không lộ trong danh sách tiến trình.
     pub(crate) fn drive_api(&self, path: &str, params: &[(&str, &str)]) -> Result<serde_json::Value> {
         self.output(&["about", "gdrive:", "--json"])?; // làm mới token nếu đã hết hạn
-        let conf = std::fs::read_to_string(self.conf())?;
+        let conf = self.read_conf()?;
         let raw = conf.lines().find_map(|l| l.strip_prefix("token = ")).context("Chưa đăng nhập")?;
         let token: serde_json::Value = serde_json::from_str(raw)?;
         let token = token["access_token"].as_str().context("Chưa đăng nhập")?;
-        let mut c = Command::new("curl");
+        let mut c = command("curl");
         c.args(["-sS", "--max-time", "30", "-G", "-K", "-"]);
         for (k, v) in params { c.arg("--data-urlencode").arg(format!("{k}={v}")); }
         let mut c = c.arg(format!("https://www.googleapis.com/drive/v3/{path}"))
@@ -181,7 +187,7 @@ impl Remote {
     }
 
     pub(crate) fn folder_id(&self) -> Option<String> {
-        let conf = std::fs::read_to_string(self.conf()).ok()?;
+        let conf = self.read_conf().ok()?;
         conf.lines().find_map(|l| l.strip_prefix("root_folder_id = ")).map(|s| s.trim().to_owned())
     }
 
@@ -200,7 +206,7 @@ impl Remote {
             }
         };
         ensure!(!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'), "ID thư mục lạ");
-        let conf = std::fs::read_to_string(self.conf())?
+        let conf = self.read_conf()?
             .replacen("scope = drive.file\n", &format!("scope = drive.file\nroot_folder_id = {id}\n"), 1)
             .replace(&format!("remote = gdrive:{FOLDER}\n"), "remote = gdrive:\n");
         self.write_conf(&conf)
@@ -247,7 +253,7 @@ impl Remote {
 
     /// Đọc lại mã khôi phục đang dùng trên máy này.
     pub fn recovery_code(&self) -> Result<String> {
-        let conf = std::fs::read_to_string(self.conf())?;
+        let conf = self.read_conf()?;
         let vault = conf.split("[vault]").nth(1).context("Chưa có kho")?;
         let secret = vault.lines().find_map(|l| l.strip_prefix("password = ")).context("Chưa có mã")?;
         Ok(self.output(&["reveal", "--", secret.trim()])?.trim().to_owned())
@@ -264,7 +270,7 @@ impl Remote {
         if !out.status.success() || secret.is_empty() {
             bail!("Không xử lý được mã");
         }
-        let old = std::fs::read_to_string(self.conf()).unwrap_or_default();
+        let old = self.read_conf().unwrap_or_default();
         let keep = old.split("[vault]").next().unwrap_or("").trim_end();
         self.write_conf(&format!("{keep}\n\n[vault]\ntype = crypt\nremote = {base}\npassword = {secret}\n"))?;
 
@@ -341,3 +347,17 @@ pub(crate) fn data_path(id: &str) -> String {
     format!("vault:data/{id}.tar")
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_config_with_windows_newlines() {
+        let t = tempfile::tempdir().unwrap();
+        let r = Remote { bin: "rclone".into(), dir: t.path().into() };
+        std::fs::write(r.conf(), "[gdrive]\r\nscope = drive.file\r\nroot_folder_id = AB-c_1\r\n").unwrap();
+        assert_eq!(r.folder_id().as_deref(), Some("AB-c_1"));
+        assert!(r.read_conf().unwrap().contains("scope = drive.file\n"));
+    }
+}

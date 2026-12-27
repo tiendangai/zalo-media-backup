@@ -1,7 +1,6 @@
 use backup_core::*;
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -46,7 +45,7 @@ fn snap(root: &Path) -> BTreeMap<String, (Vec<u8>, i64, u64)> {
         let e = e.unwrap();
         if e.file_type().is_file() {
             let x = e.metadata().unwrap();
-            m.insert(e.path().strip_prefix(root).unwrap().to_str().unwrap().into(), (fs::read(e.path()).unwrap(), x.mtime(), x.nlink()));
+            m.insert(e.path().strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/"), (fs::read(e.path()).unwrap(), filetime::FileTime::from_last_modification_time(&x).unix_seconds(), sys::identity(e.path()).unwrap().1));
         }
     }
     m

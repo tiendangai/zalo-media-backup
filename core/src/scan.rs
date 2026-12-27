@@ -1,3 +1,4 @@
+use crate::sys::identity;
 use crate::Manifest;
 use anyhow::{Context, Result};
 use chrono::{Local, TimeZone};
@@ -39,12 +40,6 @@ pub struct Overview {
     pub vault: BTreeMap<String, BTreeMap<String, BTreeMap<&'static str, (u64, u64)>>>,
 }
 
-#[cfg(unix)]
-pub(crate) fn identity(m: &Metadata) -> ((u64, u64), u64) {
-    use std::os::unix::fs::MetadataExt;
-    ((m.dev(), m.ino()), m.nlink())
-}
-
 pub(crate) fn mtime(m: &Metadata) -> i64 {
     filetime::FileTime::from_last_modification_time(m).unix_seconds()
 }
@@ -83,9 +78,14 @@ pub fn scan(root: &Path) -> Result<(Vec<Group>, u64)> {
                     unreadable += 1;
                     continue;
                 };
-                let (key, nlink) = identity(&meta);
+                // Kho dùng dấu `/` trên mọi hệ máy.
+                let rel = if cfg!(windows) { rel.replace('\\', "/") } else { rel.to_owned() };
+                let Ok((key, nlink)) = identity(item.path()) else {
+                    unreadable += 1;
+                    continue;
+                };
                 if let Some(g) = groups.get_mut(&key) {
-                    g.paths.push(rel.to_owned());
+                    g.paths.push(rel);
                     continue;
                 }
                 if File::open(item.path()).is_err() {
@@ -99,7 +99,7 @@ pub fn scan(root: &Path) -> Result<(Vec<Group>, u64)> {
                 groups.insert(key, Group {
                     account: account.clone(),
                     month,
-                    paths: vec![rel.to_owned()],
+                    paths: vec![rel],
                     size: meta.len(),
                     mtime: t,
                     nlink,

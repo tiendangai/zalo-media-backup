@@ -4,8 +4,13 @@ use anyhow::{bail, ensure, Context, Result};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 const ID_ATTR: &str = "com.google.drivefs.item-id#S";
 
+/// Ứng dụng Google Drive trên Windows không cho đọc ID theo cách này, nên ở đó app dùng trình duyệt.
+#[cfg(windows)]
+fn drive_id(_: &Path) -> Option<String> { None }
+#[cfg(unix)]
 fn drive_id(p: &Path) -> Option<String> {
     String::from_utf8(xattr::get(p, ID_ATTR).ok()??).ok()
 }
@@ -79,6 +84,7 @@ impl Remote {
 
     /// `None` nếu máy này không cài Google Drive đúng tài khoản.
     pub fn find_place(&self, cloud: &Path) -> Option<Local> {
+        if cfg!(windows) { return None; }
         let l = self.known_place().or_else(|| {
             let v = self.drive_api("about", &[("fields", "user(emailAddress)")]).ok()?;
             locate(cloud, v["user"]["emailAddress"].as_str()?, &self.folder_id()?)
@@ -112,7 +118,7 @@ impl Remote {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::fs;

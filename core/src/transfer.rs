@@ -1,5 +1,5 @@
 use crate::remote::{data_path, Remote};
-use crate::scan::{identity, mtime, scan, Group, Index};
+use crate::scan::{mtime, scan, Group, Index};
 use crate::{hex, Ctx, FileRec, Manifest, Progress};
 use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
@@ -173,7 +173,8 @@ fn send_part(root: &Path, remote: &Remote, part: &[Group], base: u64, total: u64
         Ok(v) => { proc.finish()?; v }
         Err(e) => {
             // Ống đứt thường do rclone chết trước; lỗi của nó mới có ích.
-            if e.to_string().contains("Broken pipe") { proc.finish()?; }
+            let broken = e.chain().any(|x| x.downcast_ref::<std::io::Error>().is_some_and(|x| x.kind() == std::io::ErrorKind::BrokenPipe));
+            if broken || e.to_string().contains("Broken pipe") { proc.finish()?; }
             return Err(e);
         }
     };
@@ -259,7 +260,7 @@ fn safe(rel: &str) -> bool {
 
 /// Tạo thư mục cha và chắc chắn nó không trỏ ra ngoài `root` qua symlink.
 fn parent_in(root: &Path, rel: &str) -> Result<PathBuf> {
-    let dst = root.join(rel);
+    let dst = if cfg!(windows) { root.join(crate::sys::windows_name(rel)) } else { root.join(rel) };
     let parent = dst.parent().unwrap();
     fs::create_dir_all(parent)?;
     ensure!(parent.canonicalize()?.starts_with(root.canonicalize()?), "Đường dẫn ra ngoài thư mục đích");
@@ -358,7 +359,6 @@ fn unpack(remote: &Remote, m: &Manifest, need: &HashMap<&str, &FileRec>, target:
                     let dst = parent_in(dest, p)?;
                     if dst.symlink_metadata().is_err() { fs::hard_link(&src, &dst)?; }
                 }
-                debug_assert!(identity(&fs::metadata(&src)?).1 >= 1);
             }
             Target::Export(_) => {
                 let mut head = [0u8; 16];
