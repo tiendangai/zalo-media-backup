@@ -6,7 +6,8 @@ on:
 permissions:
   contents: read
 env:
-  RCLONE_VERSION: v1.66.0
+  # Không đặt tên RCLONE_VERSION: rclone đọc mọi biến RCLONE_* như tùy chọn của nó.
+  RC_VER: v1.66.0
 jobs:
   app:
     strategy:
@@ -18,17 +19,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - name: Tải rclone và đối chiếu mã băm
         run: |
           mkdir .rclone && cd .rclone
-          n=rclone-$RCLONE_VERSION-${{ matrix.rclone }}
-          curl -fsSLO "https://downloads.rclone.org/$RCLONE_VERSION/$n.zip"
-          curl -fsSL "https://downloads.rclone.org/$RCLONE_VERSION/SHA256SUMS" | tr -d '\r' | grep -F "$n.zip" > sum
+          n=rclone-$RC_VER-${{ matrix.rclone }}
+          curl -fsSLO "https://downloads.rclone.org/$RC_VER/$n.zip"
+          curl -fsSL "https://downloads.rclone.org/$RC_VER/SHA256SUMS" | tr -d '\r' | grep -F "$n.zip" > sum
           if command -v sha256sum >/dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi
-          unzip -q "$n.zip"
+          if command -v unzip >/dev/null; then unzip -q "$n.zip"; else 7z x -y "$n.zip" >/dev/null; fi
           p="$PWD/$n/${{ matrix.exe }}"
           if command -v cygpath >/dev/null; then p=$(cygpath -m "$p"); fi
           echo "RCLONE=$p" >> "$GITHUB_ENV"
