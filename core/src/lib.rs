@@ -25,6 +25,15 @@ pub struct FileRec {
     pub sha256: String,
 }
 
+impl FileRec {
+    /// Loại nội dung, lấy theo thư mục của Zalo. File chỉ nằm trong `resource` là "other".
+    pub fn kind(&self) -> &'static str {
+        ["video", "picture", "voice", "file"].into_iter()
+            .find(|k| self.paths.iter().any(|p| p.split('/').nth(2) == Some(k)))
+            .unwrap_or("other")
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Manifest {
     pub version: u32,

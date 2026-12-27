@@ -8,7 +8,7 @@
 
 - **Sao lưu:** gom media theo tài khoản và tháng, mã hóa rồi tải lên Drive. Mỗi gói được đọc lại và so mã băm trước khi tính là đã sao lưu.
 - **Dọn máy:** chỉ xóa file có bản trên Drive và nội dung vẫn khớp mã băm. Phải thoát Zalo trước.
-- **Khôi phục:** trả file về đúng chỗ trong Zalo, hoặc xuất ra thư mục khác kèm đuôi file. Không ghi đè file đang có.
+- **Khôi phục:** chọn tài khoản, khoảng tháng và loại file (ảnh, video, file, tin nhắn thoại), rồi trả file về đúng chỗ trong Zalo, hoặc xuất ra thư mục khác kèm đuôi file. Không ghi đè file đang có.
 
 Khi đăng nhập lần đầu, app tạo một **mã khôi phục**. Mất cả mã lẫn máy đang dùng thì không mở lại được bản sao lưu.
 

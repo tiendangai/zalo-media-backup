@@ -12,7 +12,7 @@ fn main() -> anyhow::Result<()> {
     println!("{:?}", backup(&a[0], &r, &acc, "2099-12", &c)?);
     println!("{:?}", cleanup(&a[0], &r, &acc, "2099-12", &c)?);
     let months: Vec<String> = r.manifests()?.into_iter().map(|m| m.month).collect();
-    println!("{:?}", restore(&r, &acc, &months, &Target::InPlace(a[0].clone()), &c)?);
-    println!("{:?}", restore(&r, &acc, &months, &Target::Export(a[1].join("xuat")), &c)?);
+    println!("{:?}", restore(&r, &acc, &months, &[], &Target::InPlace(a[0].clone()), &c)?);
+    println!("{:?}", restore(&r, &acc, &months, &[], &Target::Export(a[1].join("xuat")), &c)?);
     Ok(())
 }

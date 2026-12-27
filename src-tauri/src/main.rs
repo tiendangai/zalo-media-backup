@@ -160,7 +160,7 @@ async fn cleanup(app: AppHandle, accounts: Vec<String>, until: String) -> Res<co
 }
 
 #[tauri::command]
-async fn restore(app: AppHandle, accounts: Vec<String>, months: Vec<String>, export: bool) -> Res<Option<core::RestoreReport>> {
+async fn restore(app: AppHandle, accounts: Vec<String>, months: Vec<String>, kinds: Vec<String>, export: bool) -> Res<Option<core::RestoreReport>> {
     let (r, root, h) = (remote(&app)?, media(&app)?, app.clone());
     job(app, move |c| {
         let target = if export {
@@ -172,7 +172,7 @@ async fn restore(app: AppHandle, accounts: Vec<String>, months: Vec<String>, exp
             need_zalo_closed()?;
             Target::InPlace(root)
         };
-        core::restore(&r, &accounts, &months, &target, c).map(Some).map_err(text)
+        core::restore(&r, &accounts, &months, &kinds, &target, c).map(Some).map_err(text)
     }).await
 }
 

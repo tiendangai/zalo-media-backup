@@ -35,6 +35,10 @@
     <button role="tab" data-tab="restore" aria-selected="false">Khôi phục</button>
   </nav>
   <div id="age"><label>Chọn file cũ hơn <select id="keep"><option value="3">3 tháng</option><option value="6" selected>6 tháng</option><option value="12">12 tháng</option><option value="0">tháng này</option></select></label></div>
+  <div id="filter" hidden>
+    <div class="range"><label>Từ tháng <select id="rfrom"></select></label><label>đến tháng <select id="rto"></select></label></div>
+    <div id="kinds" role="group" aria-label="Loại file cần khôi phục"></div>
+  </div>
   <p id="explain"></p>
   <div class="actions"><button id="go" class="main"></button><button id="export" class="quiet" hidden>Tải về thư mục khác…</button></div>
 </section>

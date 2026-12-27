@@ -6,7 +6,7 @@ const gb = (n) => n >= 1e12 ? (n / 1e12).toLocaleString("vi", { maximumFractionD
 const vm = (m) => m.slice(5) + "/" + m.slice(0, 4);
 const KEYS = ["local", "both", "remote"];
 
-let st = null, tab = "backup", off = new Set(), picked = new Set(), busy = false, needCode = false;
+let st = null, tab = "backup", off = new Set(), from = null, to = null, skip = new Set(), busy = false, needCode = false;
 
 const accounts = () => Object.keys(st.overview.accounts).filter((a) => !off.has(a));
 
@@ -36,7 +36,34 @@ function months() {
   return all;
 }
 
-const inScope = (m) => tab === "restore" ? picked.has(m) : m <= cutoff();
+const TYPES = { picture: "Ảnh", video: "Video", file: "File", voice: "Tin nhắn thoại", other: "Khác" };
+const vaultMonths = () => [...new Set(accounts().flatMap((a) => Object.keys(st.overview.vault[a] ?? {})))].sort();
+const kinds = () => Object.keys(TYPES).filter((k) => !skip.has(k));
+
+// [tổng byte, byte không còn trên máy] của một loại trong khoảng tháng đang chọn.
+function vaultSize(k) {
+  const t = [0, 0];
+  for (const a of accounts())
+    for (const [m, byKind] of Object.entries(st.overview.vault[a] ?? {}))
+      if (m >= from && m <= to && byKind[k]) { t[0] += byKind[k][0]; t[1] += byKind[k][1]; }
+  return t;
+}
+
+function renderFilter(list) {
+  for (const [id, value] of [["rfrom", from], ["rto", to]]) {
+    $(id).replaceChildren(...list.map((m) => new Option(vm(m), m, false, m === value)));
+    $(id).disabled = !list.length;
+  }
+  $("kinds").replaceChildren(...Object.entries(TYPES).map(([k, name]) => {
+    const l = document.createElement("label"), i = document.createElement("input"), n = document.createElement("span");
+    const size = vaultSize(k)[0];
+    i.type = "checkbox"; i.id = "k-" + k; i.checked = !skip.has(k); i.disabled = !size; n.textContent = size ? gb(size) : "không có";
+    i.onchange = () => { i.checked ? skip.delete(k) : skip.add(k); render(); $("k-" + k).focus(); };
+    l.append(i, name, n); return l;
+  }));
+}
+
+const inScope = (m) => tab === "restore" ? m >= from && m <= to : m <= cutoff();
 const sum = (list, key) => list.reduce((n, [m, s]) => n + (inScope(m) ? s[key] : 0), 0);
 
 function notice(text, bad = false) {
@@ -44,7 +71,9 @@ function notice(text, bad = false) {
 }
 
 function render() {
-  const list = months();
+  const list = months(), stored = vaultMonths();
+  if (!stored.includes(from)) from = stored[0] ?? null;
+  if (!stored.includes(to)) to = stored.at(-1) ?? null;
   const all = list.reduce((t, [, s]) => { for (const k of KEYS) t[k] += s[k]; return t; }, { local: 0, both: 0, remote: 0 });
   $("headline").textContent = st.zalo_found ? `Zalo đang giữ ${gb(all.local + all.both)} ảnh, video và file trên máy` : "Không thấy dữ liệu Zalo trên máy này";
   $("sub").textContent = !st.connected ? "Chưa kết nối Google Drive"
@@ -70,10 +99,11 @@ function render() {
     const b = document.createElement("button"), total = s.local + s.both + s.remote;
     b.title = `${vm(m)}: ${gb(total)}` + (s.remote ? `, trong đó ${gb(s.remote)} chỉ còn trên Drive` : "");
     b.setAttribute("aria-label", b.title);
-    b.classList.toggle("out", st.connected && !inScope(m) && (tab !== "restore" || picked.size > 0));
-    if (tab === "restore") b.setAttribute("aria-pressed", picked.has(m));
-    b.disabled = busy || !st.connected || tab !== "restore" || !(s.both + s.remote);
-    b.onclick = () => { picked.has(m) ? picked.delete(m) : picked.add(m); render(); };
+    b.classList.toggle("out", st.connected && !inScope(m));
+    if (tab === "restore") b.setAttribute("aria-pressed", stored.length > 0 && inScope(m));
+    b.disabled = busy || !st.connected || tab !== "restore" || !stored.includes(m);
+    // Bấm một tháng để chọn riêng tháng đó, bấm tháng khác để kéo dài khoảng.
+    b.onclick = () => { if (from === to && m !== from) { m < from ? from = m : to = m; } else from = to = m; render(); };
     for (const k of ["remote", "both", "local"]) {
       if (!s[k]) continue;
       const i = document.createElement("i"); i.className = k; i.style.height = `max(2px, ${s[k] / max * 100}%)`; b.append(i);
@@ -83,7 +113,7 @@ function render() {
   $("from").textContent = list.length ? vm(list[0][0]) : ""; $("to").textContent = list.length ? vm(list.at(-1)[0]) : "";
 
   document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
-  $("age").hidden = tab === "restore"; $("export").hidden = tab !== "restore";
+  $("age").hidden = tab === "restore"; $("export").hidden = $("filter").hidden = tab !== "restore";
   const local = sum(list, "local"), both = sum(list, "both"), remote = sum(list, "remote"), end = vm(cutoff());
   const go = $("go");
   if (tab === "backup") {
@@ -93,9 +123,12 @@ function render() {
     $("explain").textContent = both ? `Xóa ${gb(both)} đến hết tháng ${end} đã có bản đối chiếu trên Drive. Tin nhắn vẫn còn, nhưng ảnh và video cũ có thể không xem được trong Zalo cho tới khi khôi phục.` : `Chưa có file nào đến hết tháng ${end} đủ điều kiện để xóa. Hãy sao lưu trước.`;
     go.textContent = both ? `Dọn ${gb(both)}` : "Dọn máy"; go.disabled = !both;
   } else {
-    const n = both + remote;
-    $("explain").textContent = picked.size ? `Đã chọn ${picked.size} tháng, ${gb(n)} trong kho. ${gb(remote)} hiện không còn trên máy. File đang có sẽ không bị ghi đè.` : "Bấm vào các tháng có màu xanh hoặc xám trên biểu đồ để chọn.";
-    go.textContent = "Trả về Zalo"; go.disabled = !remote; $("export").disabled = !n;
+    renderFilter(stored);
+    const [n, gone] = kinds().map(vaultSize).reduce((t, v) => [t[0] + v[0], t[1] + v[1]], [0, 0]);
+    $("explain").textContent = !stored.length ? "Chưa có bản sao lưu nào để khôi phục." : !n ? "Hãy chọn ít nhất một loại file có trong khoảng thời gian này."
+      : gone ? `Đang chọn ${gb(n)} trong kho, trong đó ${gb(gone)} không còn trên máy. "Trả về Zalo" chỉ lấy phần còn thiếu và không ghi đè file đang có.`
+      : `Đang chọn ${gb(n)} trong kho. Tất cả vẫn còn trên máy nên không cần trả về Zalo. Bạn vẫn có thể tải một bản ra thư mục khác.`;
+    go.textContent = gone ? `Trả về Zalo ${gb(gone)}` : "Trả về Zalo"; go.disabled = !gone; $("export").disabled = !n;
   }
 }
 
@@ -123,6 +156,8 @@ listen("progress", ({ payload: p }) => {
 $("stop").onclick = () => { $("stop").disabled = true; $("pdetail").textContent = "Đang dừng…"; invoke("cancel"); };
 $("refresh").onclick = () => { if (!busy) { notice(""); load(); } };
 $("keep").onchange = render;
+$("rfrom").onchange = () => { from = $("rfrom").value; if (to < from) to = from; render(); };
+$("rto").onchange = () => { to = $("rto").value; if (from > to) from = to; render(); };
 document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; render(); });
 
 function showCode(code) {
@@ -186,7 +221,7 @@ $("go").onclick = async () => {
   const d = $("confirm"); d.returnValue = "no"; d.showModal();
   d.onclose = () => { if (d.returnValue === "yes") run("Dọn máy", "cleanup", base, (r) => `Đã giải phóng ${gb(r.bytes)}` + (r.skipped ? `. Giữ lại ${files(r.skipped)} chưa có bản sao lưu khớp` : "")); };
 };
-const restore = (exp) => run("Khôi phục từ Google Drive", "restore", { accounts: accounts(), months: [...picked], export: exp },
+const restore = (exp) => run("Khôi phục từ Google Drive", "restore", { accounts: accounts(), months: vaultMonths().filter(inScope), kinds: kinds(), export: exp },
   (r) => r ? `Đã khôi phục ${files(r.files)}, ${gb(r.bytes)}` + (r.existing ? `. Bỏ qua ${files(r.existing)} đã có sẵn` : "") : "");
 $("export").onclick = () => restore(true);
 load();

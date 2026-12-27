@@ -283,12 +283,15 @@ fn ext(head: &[u8]) -> &'static str {
     }
 }
 
-pub fn restore(remote: &Remote, accounts: &[String], months: &[String], target: &Target, ctx: &Ctx) -> Result<RestoreReport> {
+/// `kinds` rỗng nghĩa là mọi loại.
+pub fn restore(remote: &Remote, accounts: &[String], months: &[String], kinds: &[String], target: &Target, ctx: &Ctx) -> Result<RestoreReport> {
     remote.sync()?;
     let dest = match target { Target::InPlace(p) | Target::Export(p) => p };
     fs::create_dir_all(dest)?;
+    let wanted = |f: &FileRec| kinds.is_empty() || kinds.iter().any(|k| k == f.kind());
     let list: Vec<Manifest> = remote.manifests()?.into_iter()
-        .filter(|m| accounts.contains(&m.account) && months.contains(&m.month)).collect();
+        .filter(|m| accounts.contains(&m.account) && months.contains(&m.month))
+        .filter(|m| m.files.iter().any(wanted)).collect();
     let total = list.iter().map(|m| m.tar_size).sum();
     let mut rep = RestoreReport::default();
     let mut done = 0;
@@ -299,8 +302,8 @@ pub fn restore(remote: &Remote, accounts: &[String], months: &[String], target: 
             Target::InPlace(root) => f.paths.iter().all(|p| root.join(p).exists()),
             Target::Export(_) => false,
         };
-        let need: HashMap<&str, &FileRec> = m.files.iter().filter(|f| !present(f)).map(|f| (f.paths[0].as_str(), f)).collect();
-        rep.existing += (m.files.len() - need.len()) as u64;
+        let need: HashMap<&str, &FileRec> = m.files.iter().filter(|f| wanted(f) && !present(f)).map(|f| (f.paths[0].as_str(), f)).collect();
+        rep.existing += (m.files.iter().filter(|f| wanted(f)).count() - need.len()) as u64;
         if need.is_empty() {
             done += m.tar_size;
             continue;

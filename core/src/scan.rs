@@ -35,6 +35,8 @@ pub struct Overview {
     /// tài khoản -> tháng -> số byte
     pub accounts: BTreeMap<String, BTreeMap<String, MonthStat>>,
     pub unreadable: u64,
+    /// Trong kho: tài khoản -> tháng -> loại -> (tổng byte, byte không còn trên máy)
+    pub vault: BTreeMap<String, BTreeMap<String, BTreeMap<&'static str, (u64, u64)>>>,
 }
 
 #[cfg(unix)]
@@ -144,7 +146,10 @@ pub fn overview(root: &Path, manifests: &[Manifest]) -> Result<Overview> {
     }
     for m in manifests {
         for f in &m.files {
+            let v = o.vault.entry(m.account.clone()).or_default().entry(m.month.clone()).or_default().entry(f.kind()).or_default();
+            v.0 += f.size;
             if !f.paths.iter().any(|p| root.join(p).exists()) {
+                v.1 += f.size;
                 o.accounts.entry(m.account.clone()).or_default().entry(m.month.clone()).or_default().remote += f.size;
             }
         }

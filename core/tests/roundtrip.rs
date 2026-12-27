@@ -82,12 +82,12 @@ fn full_roundtrip() {
     let other = Remote { bin: bin(), dir: e.tmp.path().join("conf2") };
     other.open_vault(e.tmp.path().join("store").to_str().unwrap(), PASS).unwrap();
     let months: Vec<String> = other.manifests().unwrap().into_iter().map(|m| m.month).collect();
-    let r = run(|c| restore(&other, &acc(), &months, &Target::InPlace(e.root.clone()), c)).unwrap();
+    let r = run(|c| restore(&other, &acc(), &months, &[], &Target::InPlace(e.root.clone()), c)).unwrap();
     assert_eq!(r.files, 3);
     assert_eq!(snap(&e.root), before, "khôi phục phải giống hệt, gồm cả hard link và thời gian");
 
     let out = e.tmp.path().join("xuat");
-    run(|c| restore(&other, &acc(), &months, &Target::Export(out.clone()), c)).unwrap();
+    run(|c| restore(&other, &acc(), &months, &[], &Target::Export(out.clone()), c)).unwrap();
     let names: Vec<_> = snap(&out).into_keys().collect();
     assert!(names.iter().any(|n| n.ends_with("ảnh đẹp.jpg")) && names.iter().any(|n| n.ends_with("báo cáo.docx")), "{names:?}");
 }
@@ -154,7 +154,7 @@ fn corrupt_archive_fails_restore_and_never_overwrites() {
     let rel = format!("{ACC}/ZaloDownloads/picture/ảnh đẹp");
     put(&e.root, &rel, b"file khac", 5);
     let months = vec!["2023-11".to_string()];
-    run(|c| restore(&e.remote, &acc(), &months, &Target::InPlace(e.root.clone()), c)).unwrap();
+    run(|c| restore(&e.remote, &acc(), &months, &[], &Target::InPlace(e.root.clone()), c)).unwrap();
     assert_eq!(fs::read(e.root.join(&rel)).unwrap(), b"file khac");
 
     let f = data_files(&e).pop().unwrap();
@@ -163,7 +163,7 @@ fn corrupt_archive_fails_restore_and_never_overwrites() {
     d[mid] ^= 1;
     fs::write(&f, d).unwrap();
     let out = e.tmp.path().join("xuat");
-    assert!(run(|c| restore(&e.remote, &acc(), &months, &Target::Export(out.clone()), c)).is_err());
+    assert!(run(|c| restore(&e.remote, &acc(), &months, &[], &Target::Export(out.clone()), c)).is_err());
     assert!(!out.join(".khochat-tmp").exists());
 }
 
@@ -175,4 +175,26 @@ fn cancel_leaves_no_manifest() {
     assert!(backup(&e.root, &e.remote, &acc(), "2024-12", &ctx).is_err());
     assert!(e.remote.manifests().unwrap().is_empty());
     assert_eq!(run(|c| backup(&e.root, &e.remote, &acc(), "2024-12", c)).unwrap().files, 3);
+}
+
+#[test]
+fn restore_only_chosen_kind_and_month() {
+    let e = env();
+    run(|c| backup(&e.root, &e.remote, &acc(), "2024-12", c)).unwrap();
+    let before = snap(&e.root);
+    run(|c| cleanup(&e.root, &e.remote, &acc(), "2024-12", c)).unwrap();
+    let o = overview(&e.root, &e.remote.manifests().unwrap()).unwrap();
+    assert_eq!(o.vault[ACC]["2023-11"]["video"], (300_000, 300_000));
+    let get = |months: &[&str], kinds: &[&str]| {
+        let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        run(|c| restore(&e.remote, &acc(), &v(months), &v(kinds), &Target::InPlace(e.root.clone()), c)).unwrap().files
+    };
+    let has = |s: &str| e.root.join(ACC).join("ZaloDownloads").join(s).exists();
+    assert_eq!(get(&["2023-11"], &["file", "voice"]), 0, "tháng này không có file tài liệu");
+    assert_eq!(get(&["2023-11"], &["picture"]), 1);
+    assert!(has("picture/ảnh đẹp") && !has("video/group/clip") && !has("resource/x/abc"));
+    assert_eq!(get(&["2023-11"], &["video"]), 1);
+    assert!(has("video/group/clip") && has("resource/x/abc"), "trả lại đủ mọi hard link");
+    assert_eq!(get(&["2023-12"], &["file"]), 1);
+    assert_eq!(snap(&e.root), before);
 }
