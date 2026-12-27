@@ -163,7 +163,7 @@ impl Remote {
     }
 
     /// Hỏi Google Drive API; token đi qua stdin để không lộ trong danh sách tiến trình.
-    fn drive_api(&self, path: &str, params: &[(&str, &str)]) -> Result<serde_json::Value> {
+    pub(crate) fn drive_api(&self, path: &str, params: &[(&str, &str)]) -> Result<serde_json::Value> {
         self.output(&["about", "gdrive:", "--json"])?; // làm mới token nếu đã hết hạn
         let conf = std::fs::read_to_string(self.conf())?;
         let raw = conf.lines().find_map(|l| l.strip_prefix("token = ")).context("Chưa đăng nhập")?;
@@ -180,7 +180,7 @@ impl Remote {
         Ok(v)
     }
 
-    fn folder_id(&self) -> Option<String> {
+    pub(crate) fn folder_id(&self) -> Option<String> {
         let conf = std::fs::read_to_string(self.conf()).ok()?;
         conf.lines().find_map(|l| l.strip_prefix("root_folder_id = ")).map(|s| s.trim().to_owned())
     }

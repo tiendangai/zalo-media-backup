@@ -46,10 +46,10 @@
 
 <dialog id="confirm"><form method="dialog"><h2>Xóa file trên máy?</h2><p id="ctext"></p>
   <div class="actions"><button value="yes" class="danger" id="yes">Xóa trên máy</button><button value="no" class="quiet" autofocus>Giữ lại</button></div></form></dialog>
-<dialog id="placebox"><form method="dialog"><h2>Nơi lưu trên Google Drive</h2><p>Bản sao lưu nằm trong thư mục <b id="placename"></b>. Muốn đặt ở chỗ khác:</p>
-  <ol><li>Bấm nút bên dưới để mở thư mục trong trình duyệt.</li><li>Bấm vào tên thư mục ở đầu trang, chọn <b>Sắp xếp</b>, rồi <b>Di chuyển</b>.</li><li>Chọn thư mục bạn muốn. Bạn cũng có thể đổi tên thư mục.</li></ol>
-  <p class="muted">App vẫn tự tìm thấy, không cần cài đặt lại. Đừng đổi trong lúc đang sao lưu.</p>
-  <div class="actions"><button type="button" id="openplace" class="main">Mở trong Google Drive</button><button class="quiet">Đóng</button></div></form></dialog>
+<dialog id="placebox"><h2>Nơi lưu trên Google Drive</h2>
+  <p>Đang lưu tại <b id="placename"></b></p>
+  <p id="placemsg" role="status"></p>
+  <div class="actions"><button type="button" id="pick" class="main">Chọn thư mục khác…</button><button type="button" id="closeplace" class="quiet">Đóng</button></div></dialog>
 <dialog id="codebox"><form method="dialog"><h2>Cất mã khôi phục này</h2><p>Chỉ cần khi bạn chuyển sang máy khác hoặc cài lại máy. Mất cả mã lẫn máy này thì không mở lại được bản sao lưu.</p>
   <output id="codetext"></output>
   <div class="actions"><button type="button" id="copy" class="quiet">Sao chép</button><button class="main">Tôi đã lưu mã</button></div></form></dialog>

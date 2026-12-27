@@ -48,7 +48,7 @@ function render() {
   const all = list.reduce((t, [, s]) => { for (const k of KEYS) t[k] += s[k]; return t; }, { local: 0, both: 0, remote: 0 });
   $("headline").textContent = st.zalo_found ? `Zalo đang giữ ${gb(all.local + all.both)} ảnh, video và file trên máy` : "Không thấy dữ liệu Zalo trên máy này";
   $("sub").textContent = !st.connected ? "Chưa kết nối Google Drive"
-    : st.free != null ? `Lưu vào thư mục “${st.folder}” trên Google Drive, còn trống ${gb(st.free)}` : "Đã kết nối Google Drive";
+    : st.free != null ? `Lưu tại ${st.folder}, còn trống ${gb(st.free)}` : "Đã kết nối Google Drive";
   $("setup").hidden = st.connected || busy;
   $("signin").hidden = needCode; $("unlock").hidden = !needCode;
   $("place").hidden = !st.connected || busy;
@@ -134,10 +134,37 @@ $("copy").onclick = async () => {
 };
 $("showcode").onclick = async () => { try { showCode(await invoke("recovery_code")); } catch (e) { notice(String(e), true); } };
 
-$("place").onclick = () => { $("placename").textContent = st.folder ?? "Zalo Media Backup"; $("placebox").showModal(); };
-$("openplace").onclick = async () => { try { await invoke("open_folder"); } catch (e) { $("placebox").close(); notice(String(e), true); } };
-// Quay lại app sau khi đổi trên Drive thì cập nhật tên thư mục.
-$("placebox").onclose = () => { if (!busy) load(); };
+let watch = 0;
+function placeMsg(text, kind = "") { $("placemsg").textContent = text; $("placemsg").className = kind; }
+$("place").onclick = () => { $("placename").textContent = st.folder ?? "Google Drive"; placeMsg(""); $("placebox").showModal(); };
+$("closeplace").onclick = () => $("placebox").close();
+$("placebox").oncancel = (e) => { if ($("pick").disabled && !watch) e.preventDefault(); };
+$("placebox").onclose = () => { clearInterval(watch); watch = 0; $("pick").disabled = false; load(); };
+$("pick").onclick = async () => {
+  $("pick").disabled = $("closeplace").disabled = true; placeMsg("Đang chờ bạn chọn thư mục, rồi app sẽ chuyển và kiểm tra với Google…");
+  try {
+    const r = await invoke("choose_place");
+    if (r.kind === "cancelled") placeMsg("Chưa thay đổi gì.");
+    if (r.kind === "moved") {
+      $("placename").textContent = r.path;
+      r.confirmed ? placeMsg("✓ Đã đổi nơi lưu thành công. Google Drive đã xác nhận.", "ok")
+        : placeMsg("Đã chuyển thư mục trên máy. Google Drive còn đang đồng bộ, bạn chờ một lát rồi mới sao lưu.");
+    }
+    if (r.kind === "browser") {
+      placeMsg("Máy này không có ứng dụng Google Drive của tài khoản đang dùng, nên app đã mở thư mục trong trình duyệt. Bấm vào tên thư mục, chọn Sắp xếp, Di chuyển, chọn chỗ mới rồi bấm nút Di chuyển. App sẽ tự báo ở đây khi xong.");
+      $("closeplace").disabled = false;
+      watch = setInterval(async () => {
+        try {
+          if (await invoke("place_parent") === r.parent || !watch) return;
+          clearInterval(watch); watch = 0; $("pick").disabled = false;
+          placeMsg("✓ Đã đổi nơi lưu thành công. Google Drive đã xác nhận.", "ok");
+        } catch { /* mất mạng tạm thời: lần sau thử lại */ }
+      }, 4000);
+      return;
+    }
+  } catch (e) { placeMsg(String(e), "bad"); }
+  $("pick").disabled = $("closeplace").disabled = false;
+};
 
 const login = async () => {
   let code;

@@ -3,10 +3,12 @@
 //! Nguyên tắc an toàn: manifest của một gói chỉ được ghi SAU KHI đã đọc lại gói đó từ
 //! kho và khớp mã băm. Không có manifest nghĩa là chưa sao lưu, nên không bao giờ bị xóa.
 
+mod place;
 mod remote;
 mod scan;
 mod transfer;
 
+pub use place::Local;
 pub use remote::Remote;
 pub use scan::{overview, scan, Group, MonthStat, Overview};
 pub use transfer::{backup, cleanup, restore, BackupReport, CleanReport, RestoreReport, Target};

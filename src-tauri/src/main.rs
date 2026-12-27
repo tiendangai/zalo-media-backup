@@ -78,7 +78,7 @@ async fn status(app: AppHandle, online: bool) -> Res<Status> {
         let (mut free, mut total, mut folder, mut warning) = (None, None, None, None);
         if connected && online {
             match r.folder().and_then(|f| { r.sync()?; Ok((f.0, r.quota()?)) }) {
-                Ok((name, q)) => { folder = Some(name); (free, total) = q; }
+                Ok((name, q)) => { folder = Some(r.known_place().map_or(name, |p| p.display())); (free, total) = q; }
                 Err(e) => warning = Some(format!("Chưa liên lạc được với Drive. {e:#}")),
             }
         }
@@ -109,13 +109,39 @@ async fn recovery_code(app: AppHandle) -> Res<String> {
     remote(&app)?.recovery_code().map_err(text)
 }
 
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum Place {
+    /// Người dùng đóng cửa sổ chọn thư mục.
+    Cancelled,
+    Moved { path: String, confirmed: bool },
+    /// Máy này không có Google Drive đúng tài khoản: đã mở trình duyệt để chuyển bằng tay.
+    Browser { parent: String },
+}
+
 #[tauri::command]
-async fn open_folder(app: AppHandle) -> Res<()> {
+async fn choose_place(app: AppHandle) -> Res<Place> {
+    let (r, h) = (remote(&app)?, app.clone());
+    job(app, move |c| {
+        let cloud = h.path().home_dir().map_err(text)?.join("Library/CloudStorage");
+        let Some(from) = r.find_place(&cloud) else {
+            let (parent, (_, url)) = (r.parent_id().map_err(text)?, r.folder().map_err(text)?);
+            Command::new("/usr/bin/open").arg(url).status().map_err(text)?;
+            return Ok(Place::Browser { parent });
+        };
+        let Some(dest) = h.dialog().file().set_title("Chọn thư mục để chứa bản sao lưu")
+            .set_directory(&from.mount).set_can_create_directories(true).blocking_pick_folder() else {
+            return Ok(Place::Cancelled);
+        };
+        let (now, confirmed) = r.move_place(&from, &dest.into_path().map_err(text)?, c).map_err(text)?;
+        Ok(Place::Moved { path: now.display(), confirmed })
+    }).await
+}
+
+#[tauri::command]
+async fn place_parent(app: AppHandle) -> Res<String> {
     let r = remote(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let (_, url) = r.folder().map_err(text)?;
-        Command::new("/usr/bin/open").arg(url).status().map(|_| ()).map_err(text)
-    }).await.map_err(text)?
+    tauri::async_runtime::spawn_blocking(move || r.parent_id().map_err(text)).await.map_err(text)?
 }
 
 #[tauri::command]
@@ -159,7 +185,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Job::default())
-        .invoke_handler(tauri::generate_handler![status, login, unlock, recovery_code, open_folder, backup, cleanup, restore, cancel])
+        .invoke_handler(tauri::generate_handler![status, login, unlock, recovery_code, choose_place, place_parent, backup, cleanup, restore, cancel])
         .build(tauri::generate_context!())
         .expect("không mở được app")
         .run(|app, event| {
