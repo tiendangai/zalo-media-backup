@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Zalo Media Backup</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header>
+  <div><h1 id="headline">Đang đo dữ liệu Zalo…</h1><p id="sub" class="muted"></p></div>
+  <div class="actions top"><button id="place" class="quiet" hidden>Nơi lưu</button><button id="showcode" class="quiet" hidden>Mã khôi phục</button><button id="refresh" class="quiet">Quét lại</button></div>
+</header>
+<p id="notice" role="status" hidden></p>
+
+<section id="overview" hidden>
+  <div id="accounts" role="group" aria-label="Tài khoản Zalo"></div>
+  <div id="chart" role="group" aria-label="Dung lượng theo tháng"></div>
+  <div class="axis"><span id="from"></span><span id="to"></span></div>
+  <ul class="legend"><li class="local">Chỉ có trên máy</li><li class="both">Đã sao lưu, còn trên máy</li><li class="remote">Chỉ còn trên Drive</li></ul>
+</section>
+
+<section id="setup" class="panel" hidden>
+  <div id="signin">
+    <h2>Kết nối Google Drive</h2>
+    <p>Trình duyệt sẽ mở ra để bạn chọn tài khoản Google. App chỉ thấy những file do chính nó tạo.</p>
+    <div class="actions"><button id="login" class="main">Đăng nhập Google</button></div>
+  </div>
+  <form id="unlock" hidden>
+    <h2>Drive này đã có bản sao lưu</h2>
+    <p>Nhập mã khôi phục bạn đã lưu từ máy trước.</p>
+    <label>Mã khôi phục<input id="code" required autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+    <div class="actions"><button class="main">Mở bản sao lưu</button><button type="button" id="other" class="quiet">Dùng tài khoản khác</button></div>
+  </form>
+</section>
+
+<section id="work" class="panel" hidden>
+  <nav role="tablist">
+    <button role="tab" data-tab="backup" aria-selected="true">Sao lưu</button>
+    <button role="tab" data-tab="cleanup" aria-selected="false">Dọn máy</button>
+    <button role="tab" data-tab="restore" aria-selected="false">Khôi phục</button>
+  </nav>
+  <div id="age"><label>Chọn file cũ hơn <select id="keep"><option value="3">3 tháng</option><option value="6" selected>6 tháng</option><option value="12">12 tháng</option><option value="0">tháng này</option></select></label></div>
+  <p id="explain"></p>
+  <div class="actions"><button id="go" class="main"></button><button id="export" class="quiet" hidden>Tải về thư mục khác…</button></div>
+</section>
+
+<section id="progress" class="panel" hidden>
+  <h2 id="ptitle"></h2><progress id="bar" max="1"></progress>
+  <div class="row"><span id="pdetail" class="muted"></span><button id="stop" class="quiet">Dừng</button></div>
+</section>
+
+<dialog id="confirm"><form method="dialog"><h2>Xóa file trên máy?</h2><p id="ctext"></p>
+  <div class="actions"><button value="yes" class="danger" id="yes">Xóa trên máy</button><button value="no" class="quiet" autofocus>Giữ lại</button></div></form></dialog>
+<dialog id="placebox"><form method="dialog"><h2>Nơi lưu trên Google Drive</h2><p>Bản sao lưu nằm trong thư mục <b id="placename"></b>. Muốn đặt ở chỗ khác:</p>
+  <ol><li>Bấm nút bên dưới để mở thư mục trong trình duyệt.</li><li>Bấm vào tên thư mục ở đầu trang, chọn <b>Sắp xếp</b>, rồi <b>Di chuyển</b>.</li><li>Chọn thư mục bạn muốn. Bạn cũng có thể đổi tên thư mục.</li></ol>
+  <p class="muted">App vẫn tự tìm thấy, không cần cài đặt lại. Đừng đổi trong lúc đang sao lưu.</p>
+  <div class="actions"><button type="button" id="openplace" class="main">Mở trong Google Drive</button><button class="quiet">Đóng</button></div></form></dialog>
+<dialog id="codebox"><form method="dialog"><h2>Cất mã khôi phục này</h2><p>Chỉ cần khi bạn chuyển sang máy khác hoặc cài lại máy. Mất cả mã lẫn máy này thì không mở lại được bản sao lưu.</p>
+  <output id="codetext"></output>
+  <div class="actions"><button type="button" id="copy" class="quiet">Sao chép</button><button class="main">Tôi đã lưu mã</button></div></form></dialog>
+<script src="app.js"></script></body></html>

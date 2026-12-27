@@ -1,0 +1,3 @@
+{ "name": "zalo-media-backup", "private": true, "version": "0.1.0",
+  "scripts": { "prep": "sh scripts/prep.sh", "dev": "npm run prep && tauri dev", "build": "npm run prep && tauri build", "test": "cargo test -p backup-core" },
+  "devDependencies": { "@tauri-apps/cli": "^2" } }

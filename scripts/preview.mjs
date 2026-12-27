@@ -1,0 +1,9 @@
+// Xem giao diện bằng dữ liệu giả trong trình duyệt. Không nằm trong app.
+import http from "node:http"; import fs from "node:fs";
+const mock = `(()=>{const A={};let r=7;const R=()=>(r=r*16807%2147483647)/2147483647;for(const [a,k] of [["100000000000004821",1],["100000000000007730",.8],["100000000000001156",.1]]){A[a]={};for(let i=0;i<50;i++){const y=2022+Math.floor((i+10)/12),m=(i+10)%12+1,v=R()*6e8*k*(i/30+.3);A[a][y+"-"+String(m).padStart(2,"0")]={local:i>25?v:0,both:i>12&&i<=25?v:0,remote:i<=12?v:0}}}
+let on=!/new|old/.test(location.search),cb;window.__TAURI__={event:{listen:(_,f)=>cb=f},core:{invoke:async(c,a)=>{console.log(c,JSON.stringify(a));if(c=="status")return{connected:on,zalo_found:true,zalo_running:false,folder:"Zalo Media Backup",free:19963e9,total:1e11,overview:{accounts:A,unreadable:0}};if(c=="cancel"||c=="open_folder")return;const K="ABCD-EFGH-JKMN-PQRS-TVWX";if(c=="recovery_code")return K;if(c=="login"){await new Promise(r=>setTimeout(r,300));if(location.search.includes("old"))return null;on=true;return K}if(c=="unlock"){if(a.code!=K)throw"Mã khôi phục không đúng";on=true;return}for(let i=0;i<20;i++){cb({payload:{phase:c=="cleanup"?"clean":c=="backup"?"upload":"restore",done:i,total:20,label:"2024-03"}});await new Promise(r=>setTimeout(r,100))}on=true;return{files:1200,bytes:4e9,skipped:3,existing:0}}}}})();`;
+http.createServer((q, s) => { const p = q.url.split("?")[0]; if (p === "/mock.js") { s.setHeader("content-type", "text/javascript"); return s.end(mock); }
+  const f = { "/": "index.html", "/app.js": "app.js", "/style.css": "style.css" }[p]; if (!f) { s.statusCode = 404; return s.end(); }
+  s.setHeader("content-type", f.endsWith("html") ? "text/html" : f.endsWith("js") ? "text/javascript" : "text/css");
+  let b = fs.readFileSync("ui/" + f, "utf8"); if (f === "index.html") b = b.replace('<script src="app.js">', '<script src="mock.js"></script><script src="app.js">'); s.end(b);
+}).listen(4173, "127.0.0.1");
